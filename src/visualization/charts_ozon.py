@@ -107,9 +107,9 @@ def berechne_langzeit_veraenderung(
         "prozent_aenderung":  prozent,
     }
 
-# ------------------------------------------------------------
+# ========================================================================================
 # Chart: Tagesgang nach Jahreszeit
-# ------------------------------------------------------------
+# ========================================================================================
 def tagesgang_nach_saison(df: pd.DataFrame) -> plt.Figure:
     """
     Mittlere O3-Konzentration je Tagesstunde, gruppiert nach Jahreszeit.
@@ -246,10 +246,10 @@ def langzeit_temperatur_ozon(df: pd.DataFrame) -> plt.Figure:
     fig.tight_layout()
     return fig
 
-# -----------------------------------------------------------------------------
+# ========================================================================================
 # Ozon-Paradoxon: Stadt vs. Land im Langzeitverlauf (2016–2025)
 # Datenquellen: DWD/LfU Nürnberg (Stadt) und DWD-Station Tiefenbach (Land)
-# -----------------------------------------------------------------------------
+# ========================================================================================
 
 def ozonparadoxon(
     df_stadt: pd.DataFrame,
@@ -343,9 +343,9 @@ def ozonparadoxon(
     return fig
 
 
-# -----------------------------------------------------------------------------
+# ========================================================================================
 # Titrationseffekt: Sonntag vs. Werktag im Stundenverlauf
-# -----------------------------------------------------------------------------
+# ========================================================================================
 
 def _titration_zweitageplot(
     df_merged: pd.DataFrame,

@@ -1,6 +1,6 @@
 # PROJECT_OVERVIEW – Ozonparadoxon: Wetter- und Luftqualitätsanalyse Nürnberg
 
-> Automatisch generiert am 2026-05-28
+> Automatisch generiert am 2026-06-01
 
 ---
 
@@ -8,19 +8,24 @@
 
 Das Projekt ist ein interaktives Streamlit-Dashboard, das das **Ozon-Paradoxon** im Großraum Nürnberg datenbasiert untersucht: Warum sind Ozonwerte in der Stadt trotz intensiverer Schadstoffemissionen oft niedriger als auf dem Land? Kern der Analyse ist die photochemische Titration von O₃ durch frisches NO aus dem Kfz-Verkehr. Der Datensatz umfasst stündliche Wetter- und Schadstoffmessungen von 1980 bis 2024 (ca. 394.000 Zeilen), ergänzt durch DWD-Referenzdaten der ländlichen Station Tiefenbach/Bayern.
 
-Die App gliedert sich in neun Tabs: Jahreskennzahlen im Vergleich zu WHO-Grenzwerten, Datenbasis-Inspektion, Langzeitentwicklung der Schadstoffe, Ozon-Paradoxon-Visualisierung mit Stadt-Land-Vergleich, sowie vier geplante Analyse-Tabs (Korrelation, Regression, Random Forest, Vorhersage). Ein News-Tab lädt aktuelle Klimameldungen per RSS-Feed live ein.
+Die App gliedert sich in neun vollständig implementierte Tabs: Jahreskennzahlen im Vergleich zu WHO-Grenzwerten, Datenbasis-Inspektion, Langzeitentwicklung mit integrierter Korrelationsanalyse, Ozon-Paradoxon-Visualisierung mit Stadt-Land-Vergleich, Verteilung & Form (Boxplot + Hexbin-Scatter), Multiple lineare Regression (OLS-Modellvergleich), Random-Forest-Modell mit Permutation-Importance, RSS-News-Feed sowie ein Technische-Insights-Tab. Alle ehemals geplanten Analyse-Tabs (Korrelation, Regression, Random Forest) sind vollständig implementiert.
+
+Die App wurde von einer flachen Dateistruktur auf ein `src/`-Package-Layout refaktoriert: Charts, Styling, ETL-Skript und Pfadkonstanten liegen jetzt in dedizierten Untermodulen unter `src/`.
 
 ### Sprachen, Frameworks und Dependencies
 
 | Kategorie | Technologie |
 |---|---|
 | Sprache | Python 3.x |
-| Dashboard / UI | Streamlit ≥ 1.36 |
-| Datenverarbeitung | pandas ≥ 2.2, pyarrow ≥ 15.0 |
-| Visualisierung | matplotlib ≥ 3.8, seaborn ≥ 0.13, cycler ≥ 0.12 |
+| Dashboard / UI | Streamlit ≥ 1.57, < 1.59 |
+| Datenverarbeitung | pandas ≥ 2.0, pyarrow ≥ 14.0 |
+| Visualisierung | matplotlib ≥ 3.10 |
+| Numerik | numpy ≥ 2.0, < 2.5 |
 | Datenformat | Apache Parquet (snappy-komprimiert) |
+| Maschinelles Lernen | scikit-learn ≥ 1.4, < 1.9 (RandomForest, OLS-Vergleich, Permutation Importance) |
+| Statistik | statsmodels ≥ 0.14 (OLS-Regression) |
 | News-Tab | feedparser ≥ 6.0, requests ≥ 2.31 |
-| Notebooks / API | jupyter ≥ 1.0, requests-cache ≥ 1.2, retry-requests ≥ 2.0, numpy ≥ 1.26 |
+| Notebooks / API | jupyter, requests-cache, retry-requests (nur API-Notebook) |
 | Konfiguration | Streamlit TOML (`.streamlit/config.toml`) |
 
 ### Einstiegspunkte
@@ -28,10 +33,9 @@ Die App gliedert sich in neun Tabs: Jahreskennzahlen im Vergleich zu WHO-Grenzwe
 | Datei | Befehl | Zweck |
 |---|---|---|
 | [app.py](app.py) | `streamlit run app.py` | Startet das interaktive Dashboard |
-| [convert_to_parquet.py](convert_to_parquet.py) | `python convert_to_parquet.py` | Einmalige CSV→Parquet-Konvertierung (Hauptdatensatz) |
-| [scripts/convert_to_parquet.py](scripts/convert_to_parquet.py) | `python scripts/convert_to_parquet.py` | Identisches Konvertierungsskript im scripts/-Ordner |
-| [scripts/test_feeds.py](scripts/test_feeds.py) | `python scripts/test_feeds.py` | Health-Check aller RSS-Feed-URLs |
-| [scripts/test_urls.py](scripts/test_urls.py) | `python scripts/test_urls.py` | Erweiterter URL-Check (BMUKN, Euractiv) |
+| [src/etl/convert_to_parquet.py](src/etl/convert_to_parquet.py) | `python -m src.etl.convert_to_parquet` | Einmalige CSV→Parquet-Konvertierung (Hauptdatensatz) |
+| [src/test_feeds.py](src/test_feeds.py) | `python src/test_feeds.py` | Health-Check aller RSS-Feed-URLs |
+| [src/test_urls.py](src/test_urls.py) | `python src/test_urls.py` | Erweiterter URL-Check (BMUKN, Euractiv) |
 
 ---
 
@@ -40,22 +44,39 @@ Die App gliedert sich in neun Tabs: Jahreskennzahlen im Vergleich zu WHO-Grenzwe
 ```text
 Abschlussprojekt_Ozon/
 │
-├── app.py                          # Streamlit-Haupt-App, Tab-Struktur, Daten-Loader
-├── charts_ozon.py                  # Alle matplotlib-Chart-Funktionen (kein Streamlit-Code)
-├── styling.py                      # Globale matplotlib-rcParams, Farbpalette COLORS
+├── app.py                          # Streamlit-Haupt-App, Tab-Struktur, Daten-Loader, RF-Training
 ├── news.py                         # RSS-Feed-Loader (feedparser + requests), Feed-Definitionen
-├── convert_to_parquet.py           # Einmaliges CSV→Parquet-Konvertierungsskript
-├── requirements-frozen.txt         # Pinned Dependencies für das Projekt
+├── requirements.txt                # Dependencies mit Versionsgrenzen
+├── Technische_Insights_Lessons_Learned.md  # Technische Dokumentation (wird in Tab 9 gerendert)
 │
-├── data/                           # Datendateien (Rohdaten + aufbereitete Parquets)
-│   ├── data.csv                    # Rohdaten: Stündliche Wetter- + Schadstoffwerte 1980–2024
-│   ├── data.parquet                # Konvertierte Hauptdatei (aus data.csv, von app.py geladen)
-│   ├── o3_dailymax_2016_2025_station_tiefenbach_bayern.parquet   # O₃-Tagesmaxima DWD-Station Tiefenbach
-│   ├── o3_hitzetage_2018_station_tiefenbach_bayern.parquet       # Hitzetage 2018, Tiefenbach
-│   └── o3_stundenwerte_2018_station_tiefenbach.parquet           # Stündliche O₃-Werte 2018, Tiefenbach
+├── data/
+│   ├── raw/                        # Rohdaten (CSV, unveränderter Input)
+│   │   └── data.csv                # Stündliche Wetter- + Schadstoffwerte 1980–2024
+│   └── processed/                  # Konvertierte Parquet-Dateien (Ausgabe von src/etl/)
+│       ├── data.parquet            # Hauptdatensatz (aus data.csv erzeugt)
+│       ├── o3_dailymax_2016_2025_station_tiefenbach_bayern.parquet   # O₃-Tagesmaxima DWD-Station Tiefenbach
+│       ├── o3_hitzetage_2018_station_tiefenbach_bayern.parquet       # Hitzetage 2018, Tiefenbach
+│       └── o3_stundenwerte_2018_station_tiefenbach.parquet           # Stündliche O₃-Werte 2018, Tiefenbach
 │
-├── scripts/                        # Analyse-Notebooks und Hilfsskripte
-│   ├── convert_to_parquet.py       # Identisch mit Root-Skript (Kopie für scripts/-Kontext)
+├── src/                            # Projektpaket (installierbar, testbar unabhängig von app.py)
+│   ├── __init__.py
+│   ├── etl/                        # Extract-Transform-Load
+│   │   ├── __init__.py
+│   │   └── convert_to_parquet.py   # CSV→Parquet-Konvertierung (ersetzt Root-Skript)
+│   ├── processing/                 # Reserviert für zukünftige Datenverarbeitungsschritte
+│   │   └── __init__.py
+│   ├── utils/                      # Projektweite Hilfsmittel
+│   │   ├── __init__.py
+│   │   ├── paths.py                # Zentrale Pfadkonstanten (BASE_DIR, DATA_RAW, DATA_PROCESSED, …)
+│   │   └── styling.py              # Globale matplotlib-rcParams, Farbpalette COLORS
+│   ├── visualization/              # Alle Chart-Funktionen (kein Streamlit-Code)
+│   │   ├── __init__.py
+│   │   └── charts_ozon.py          # matplotlib-Charts: Langzeittrends, Korrelation, OLS, RF, Boxplot
+│   ├── test_feeds.py               # Health-Check aller RSS-Feed-Kandidaten
+│   └── test_urls.py                # Erweiterter HTTP-Check einzelner Feed-URLs
+│
+├── notebooks/                      # Explorative Jupyter-Notebooks
+│   ├── 1.2_Analyse.ipynb           # Allgemeines Analyse-Notebook
 │   ├── fh_df_info.ipynb            # Datenstruktur-Inspektion: Schema, dtypes, Spaltenliste
 │   ├── fh_ozon_abfrage_api_open_meteo.ipynb   # Open-Meteo-API-Abfrage (historische Wetter-/Ozondaten)
 │   ├── fh_chart_hitzetage_1980_2023.ipynb     # Balkendiagramm Hitzetage (>30 °C) pro Jahr
@@ -63,9 +84,7 @@ Abschlussprojekt_Ozon/
 │   ├── fh_chart_ozonschere.ipynb              # Scatter-Regression: Temperatur vs. Ozon-Peaks (Sommer)
 │   ├── fh_chart_schadstoffe_langzeitentwicklung.ipynb  # Langzeitreihe Schadstoffe + Temperaturanomalie
 │   ├── fh_chart_titrationseffekt_rushhour_3tage.ipynb  # Titrationseffekt Sonntag vs. Werktag 2018
-│   ├── fh_ozon_korrelationsmatrix_titration.ipynb      # Korrelationsmatrix + O₃/NO-Scatter (simuliertes NO)
-│   ├── test_feeds.py               # Health-Check aller RSS-Feed-Kandidaten
-│   └── test_urls.py                # Erweiterter HTTP-Check einzelner Feed-URLs
+│   └── fh_ozon_korrelationsmatrix_titration.ipynb      # Korrelationsmatrix + O₃/NO-Scatter (simuliertes NO)
 │
 ├── .streamlit/
 │   ├── config.toml                 # Streamlit Dark-Theme (Farben synchron mit styling.py)
@@ -85,19 +104,20 @@ Abschlussprojekt_Ozon/
 
 | Name | Typ | Signatur | Kurzbeschreibung |
 |---|---|---|---|
-| `load` | Function | `load() -> pd.DataFrame` | Lädt `data.parquet` (Hauptdatensatz, gecacht) |
+| `load` | Function | `load() -> pd.DataFrame` | Lädt `data/processed/data.parquet` (Hauptdatensatz, gecacht) |
 | `load_tiefenbach_tagesmax` | Function | `load_tiefenbach_tagesmax() -> pd.DataFrame` | Lädt O₃-Tagesmaxima Tiefenbach 2016–2025 (gecacht) |
 | `load_tiefenbach_stunden` | Function | `load_tiefenbach_stunden() -> pd.DataFrame` | Lädt stündliche O₃-Werte Tiefenbach 2018 (gecacht) |
-| `load_all_parquets` | Function | `load_all_parquets() -> dict[str, pd.DataFrame]` | Lädt alle Parquet-Dateien aus `data/` als Dictionary |
+| `load_all_parquets` | Function | `load_all_parquets() -> dict[str, pd.DataFrame]` | Lädt alle Parquet-Dateien aus `data/processed/` als Dictionary |
+| `train_random_forest` | Function | `train_random_forest(_df: pd.DataFrame) -> dict` | Trainiert RandomForest + OLS auf zeitbasiertem Split; Permutation Importance; `@st.cache_resource` |
 | `showTab1` | Function | `showTab1() -> None` | Tab „Startseite": Jahres-Slider, Wetter- und Schadstoff-Kennzahlen vs. WHO |
 | `showTab2` | Function | `showTab2() -> None` | Tab „Datenbasis": Parquet-Vorschau, Schema, Statistik und Missing Values |
-| `showTab3` | Function | `showTab3() -> None` | Tab „Explorative Analyse": Langzeittrend Schadstoffe + Temperatur/Ozon |
+| `showTab3` | Function | `showTab3() -> None` | Tab „Explorative Analyse": Langzeittrend Schadstoffe + Temperatur/Ozon + Korrelationsmatrix + Langzeittrend-Tabelle |
 | `showTab4` | Function | `showTab4() -> None` | Tab „Ozon-Paradoxon": Stadt-Land-Vergleich + Titrationseffekt Werktag vs. Sonntag |
-| `showTab5` | Function | `showTab5() -> None` | Tab „Korrelationsanalyse": Platzhalter (geplant) |
-| `showTab6` | Function | `showTab6() -> None` | Tab „Multiple Regression": Platzhalter (geplant) |
-| `showTab7` | Function | `showTab7() -> None` | Tab „Random Forest": Platzhalter (geplant) |
-| `showTab8` | Function | `showTab8() -> None` | Tab „Vorhersage": Platzhalter (geplant) |
-| `showTab9` | Function | `showTab9() -> None` | Tab „News-API": RSS-Feeds mit Sprach- und Quellenauswahl |
+| `showTab5` | Function | `showTab5() -> None` | Tab „Verteilung & Form": Boxplot O₃ Stadt vs. Land je Saison + Hexbin-Scatter O₃/Temperatur |
+| `showTab6` | Function | `showTab6() -> None` | Tab „Multiple Regression": OLS-Modellvergleich (nur Wetter vs. Wetter+Schadstoffe) |
+| `showTab7` | Function | `showTab7() -> None` | Tab „Random Forest": Feature Importance (Permutation) + R²-Vergleich OLS vs. RF |
+| `showTab8` | Function | `showTab8() -> None` | Tab „News-API": RSS-Feeds mit Sprach- und Quellenauswahl |
+| `showTab9` | Function | `showTab9() -> None` | Tab „Technische Insights": rendert `Technische_Insights_Lessons_Learned.md` |
 
 #### Modulkonstanten
 
@@ -108,21 +128,27 @@ Abschlussprojekt_Ozon/
 
 ---
 
-### [charts_ozon.py](charts_ozon.py)
+### [src/visualization/charts_ozon.py](src/visualization/charts_ozon.py)
 
 #### Funktionen
 
 | Name | Typ | Signatur | Kurzbeschreibung |
 |---|---|---|---|
 | `_saison_aus_monat` | Function | `_saison_aus_monat(monat: int) -> str` | Bildet meteorologische Saison aus Monatszahl ab |
-| `berechne_langzeit_veraenderung` | Function | `berechne_langzeit_veraenderung(df: pd.DataFrame, spalte: str, fenster: int = 3) -> dict` | Berechnet prozentuale Veränderung über den Messzeitraum (Fenster-Mittelwert) |
-| `tagesgang_nach_saison` | Function | `tagesgang_nach_saison(df: pd.DataFrame) -> plt.Figure` | Liniendiagramm: mittlere O₃-Konzentration je Tagesstunde, nach Jahreszeit |
-| `langzeit_primaere_schadstoffe` | Function | `langzeit_primaere_schadstoffe(df: pd.DataFrame) -> plt.Figure` | Liniendiagramm: Jahresmittel NO₂, PM10, PM2.5 über gesamte Zeitspanne |
-| `langzeit_temperatur_ozon` | Function | `langzeit_temperatur_ozon(df: pd.DataFrame) -> plt.Figure` | Doppelachsen-Liniendiagramm: Jahresmittel Temperatur + Ozon |
-| `ozonparadoxon` | Function | `ozonparadoxon(df_stadt: pd.DataFrame, df_land: pd.DataFrame, jahr_von: int = 2016, jahr_bis: int = 2025, rolling_window: int = 30) -> plt.Figure` | Langzeitvergleich O₃ Stadt (Nürnberg) vs. Land (Tiefenbach) mit NO₂ und Temperatur |
-| `_titration_zweitageplot` | Function | `_titration_zweitageplot(df_merged: pd.DataFrame, tage: dict) -> plt.Figure` | Interner Helper: rendert zwei Tage nebeneinander mit O₃/NO₂/Sonnenschein |
-| `_baue_titrationsdaten` | Function | `_baue_titrationsdaten(df_stadt: pd.DataFrame, df_land: pd.DataFrame) -> pd.DataFrame` | Bereitet das Merge-DataFrame für Titrations-Plots vor (Timestamp-Join) |
-| `titration_wettergematcht` | Function | `titration_wettergematcht(df_stadt: pd.DataFrame, df_land: pd.DataFrame) -> plt.Figure` | Titrationseffekt bei nahezu identischem Wetter: Di 24.07. vs. So 19.08.2018 |
+| `berechne_langzeit_veraenderung` | Function | `berechne_langzeit_veraenderung(df, spalte, fenster=3) -> dict` | Berechnet prozentuale Veränderung über den Messzeitraum (Fenster-Mittelwert) |
+| `tagesgang_nach_saison` | Function | `tagesgang_nach_saison(df) -> plt.Figure` | Liniendiagramm: mittlere O₃-Konzentration je Tagesstunde, nach Jahreszeit |
+| `langzeit_primaere_schadstoffe` | Function | `langzeit_primaere_schadstoffe(df) -> plt.Figure` | Liniendiagramm: Jahresmittel NO₂, PM10, PM2.5 über gesamte Zeitspanne |
+| `langzeit_temperatur_ozon` | Function | `langzeit_temperatur_ozon(df) -> plt.Figure` | Doppelachsen-Liniendiagramm: Jahresmittel Temperatur + Ozon |
+| `ozonparadoxon` | Function | `ozonparadoxon(df_stadt, df_land, jahr_von=2016, jahr_bis=2025, rolling_window=30) -> plt.Figure` | Langzeitvergleich O₃ Stadt (Nürnberg) vs. Land (Tiefenbach) mit NO₂ und Temperatur |
+| `_titration_zweitageplot` | Function | `_titration_zweitageplot(df_merged, tage) -> plt.Figure` | Interner Helper: rendert zwei Tage nebeneinander mit O₃/NO₂/Sonnenschein |
+| `_baue_titrationsdaten` | Function | `_baue_titrationsdaten(df_stadt, df_land) -> pd.DataFrame` | Bereitet das Merge-DataFrame für Titrations-Plots vor (Timestamp-Join) |
+| `titration_wettergematcht` | Function | `titration_wettergematcht(df_stadt, df_land) -> plt.Figure` | Titrationseffekt bei nahezu identischem Wetter: Di 24.07. vs. So 19.08.2018 |
+| `box_ozon_stadt_land_nach_saison` | Function | `box_ozon_stadt_land_nach_saison(df_stadt, df_land, jahr_von=2016, jahr_bis=2025) -> plt.Figure` | Boxplot: O₃-Tagesmaxima nach Jahreszeit, Stadt vs. Land nebeneinander |
+| `scatter_ozon_temperatur` | Function | `scatter_ozon_temperatur(df, anzahl_bins=20) -> plt.Figure` | Hexbin-Dichte O₃ vs. Temperatur + Bin-Mittelwert-Kurve (nichtlinearer Zusammenhang) |
+| `korrelationsmatrix_ganzjahr_vs_sommer` | Function | `korrelationsmatrix_ganzjahr_vs_sommer(df) -> plt.Figure` | Zwei Spearman-Heatmaps nebeneinander: gesamtes Jahr vs. Sommerregime (Jun–Aug) |
+| `langzeit_korrelation_jahresmittel` | Function | `langzeit_korrelation_jahresmittel(df) -> pd.Series` | Spearman-Korrelation O₃/NO₂/Temperatur auf Jahresmitteln gegen die Zeitachse |
+| `ols_modellvergleich` | Function | `ols_modellvergleich(df) -> tuple[plt.Figure, pd.DataFrame]` | Zwei standardisierte OLS-Modelle (nur Wetter vs. Wetter+Schadstoffe); Koeffizientenplot + R²-Tabelle |
+| `rf_feature_importance_und_vergleich` | Function | `rf_feature_importance_und_vergleich(importances, r2_ols, r2_rf) -> plt.Figure` | Feature-Importance-Balken (Permutation) + R²-Vergleich OLS vs. RF als Zwei-Panel-Plot |
 
 #### Modulkonstanten
 
@@ -130,11 +156,11 @@ Abschlussprojekt_Ozon/
 |---|---|---|
 | `SAISON_REIHENFOLGE` | `list[str]` | Feste Reihenfolge der Jahreszeiten für Plot-Legenden |
 | `SAISON_FARBEN` | `dict[str, str]` | Farbzuordnung Jahreszeit → Hex-Farbe (aus `COLORS` des Styling-Moduls) |
-| `COLORS` | `dict` | Re-Export aus `styling.COLORS` (Kurzimport für Farbkonsistenz) |
+| `COLORS` | `dict` | Re-Export aus `src.utils.styling.COLORS` (Kurzimport für Farbkonsistenz) |
 
 ---
 
-### [styling.py](styling.py)
+### [src/utils/styling.py](src/utils/styling.py)
 
 #### Funktionen
 
@@ -148,6 +174,23 @@ Abschlussprojekt_Ozon/
 |---|---|---|
 | `COLORS` | `dict[str, str]` | Zentrales Farbschema (Dark Mode): background, surface, text, accent, good, bad, … |
 | `PALETTE` | `list[str]` | Standardfarbzyklus (8 Farben) für mehrere Serien im selben Plot |
+
+---
+
+### [src/utils/paths.py](src/utils/paths.py)
+
+#### Modulkonstanten
+
+| Name | Typ | Beschreibung |
+|---|---|---|
+| `BASE_DIR` | `Path` | Projekt-Root (aufgelöst aus `__file__` per `parents[2]`) |
+| `DATA_RAW` | `Path` | Verzeichnis `data/raw/` – Original-CSV-Rohdaten |
+| `DATA_PROCESSED` | `Path` | Verzeichnis `data/processed/` – Parquet-Ausgabeverzeichnis |
+| `CSV_HAUPTDATEN` | `Path` | `data/raw/data.csv` |
+| `PARQUET_HAUPTDATEN` | `Path` | `data/processed/data.parquet` |
+| `PARQUET_TIEFENBACH_TAGESMAX` | `Path` | `data/processed/o3_dailymax_2016_2025_station_tiefenbach_bayern.parquet` |
+| `PARQUET_TIEFENBACH_HITZETAGE` | `Path` | `data/processed/o3_hitzetage_2018_station_tiefenbach_bayern.parquet` |
+| `PARQUET_TIEFENBACH_STUNDEN` | `Path` | `data/processed/o3_stundenwerte_2018_station_tiefenbach.parquet` |
 
 ---
 
@@ -176,37 +219,29 @@ Abschlussprojekt_Ozon/
 
 ---
 
-### [convert_to_parquet.py](convert_to_parquet.py)
+### [src/etl/convert_to_parquet.py](src/etl/convert_to_parquet.py)
 
 #### Funktionen
 
 | Name | Typ | Signatur | Kurzbeschreibung |
 |---|---|---|---|
-| `konvertiere` | Function | `konvertiere() -> None` | Liest `data.csv`, setzt Datentypen, validiert Spalten und schreibt `data.parquet` |
-
-#### Modulkonstanten
-
-| Name | Typ | Beschreibung |
-|---|---|---|
-| `BASE_DIR` | `Path` | Projektverzeichnis (Elternverzeichnis der Skriptdatei) |
-| `CSV_PFAD` | `Path` | Pfad zur Quelldatei `data/data.csv` |
-| `PARQUET_PFAD` | `Path` | Zielpfad `data/data.parquet` |
-| `SPALTEN` | `list[str]` | Definierte Spaltenauswahl für die Parquet-Ausgabe (15 Spalten) |
+| `konvertiere` | Function | `konvertiere() -> None` | Liest `data/raw/data.csv`, setzt Datentypen, validiert Spalten und schreibt `data/processed/data.parquet` |
 
 ---
 
-### Notebooks in [scripts/](scripts/)
+### Notebooks in [notebooks/](notebooks/)
 
 | Notebook | Inhalt |
 |---|---|
-| [fh_df_info.ipynb](scripts/fh_df_info.ipynb) | Datenstruktur-Inspektion des Rohdatensatzes: Schema, dtypes, Spaltenliste, `.info()` |
-| [fh_ozon_abfrage_api_open_meteo.ipynb](scripts/fh_ozon_abfrage_api_open_meteo.ipynb) | Abruf historischer Wetter- und Ozondaten (1980–2026) über die Open-Meteo Archive API; Zusammenführung mit CSV-Altdaten |
-| [fh_chart_hitzetage_1980_2023.ipynb](scripts/fh_chart_hitzetage_1980_2023.ipynb) | Balkendiagramm: Anzahl Hitzetage (>30 °C) pro Jahr in Nürnberg 1980–2024 |
-| [fh_chart_ozonparadoxon.ipynb](scripts/fh_chart_ozonparadoxon.ipynb) | Explorativer Prototyp des Stadt-Land-Vergleichs (Nürnberg vs. Tiefenbach), 30-Tage-Rolling-Mean |
-| [fh_chart_ozonschere.ipynb](scripts/fh_chart_ozonschere.ipynb) | Scatter-Regression Tagestemperatur vs. O₃-Tagesmaxima (Sommermonate); Ozonschere-Visualisierung |
-| [fh_chart_schadstoffe_langzeitentwicklung.ipynb](scripts/fh_chart_schadstoffe_langzeitentwicklung.ipynb) | Langzeitreihe aller Schadstoffe + Temperaturanomalie (Referenz 1980–1989); drei Visualisierungsvarianten |
-| [fh_chart_titrationseffekt_rushhour_3tage.ipynb](scripts/fh_chart_titrationseffekt_rushhour_3tage.ipynb) | Titrationseffekt: Sonntag vs. Werktag (August 2018), stündlicher O₃/NO₂-Verlauf mit Rushhour-Markierungen |
-| [fh_ozon_korrelationsmatrix_titration.ipynb](scripts/fh_ozon_korrelationsmatrix_titration.ipynb) | Korrelationsmatrix (Temperatur, Sonnenschein, O₃, NO₂, synthetisches NO) + O₃/NO-Scatter |
+| [1.2_Analyse.ipynb](notebooks/1.2_Analyse.ipynb) | Allgemeines Analyse-Notebook |
+| [fh_df_info.ipynb](notebooks/fh_df_info.ipynb) | Datenstruktur-Inspektion des Rohdatensatzes: Schema, dtypes, Spaltenliste, `.info()` |
+| [fh_ozon_abfrage_api_open_meteo.ipynb](notebooks/fh_ozon_abfrage_api_open_meteo.ipynb) | Abruf historischer Wetter- und Ozondaten (1980–2026) über die Open-Meteo Archive API; Zusammenführung mit CSV-Altdaten |
+| [fh_chart_hitzetage_1980_2023.ipynb](notebooks/fh_chart_hitzetage_1980_2023.ipynb) | Balkendiagramm: Anzahl Hitzetage (>30 °C) pro Jahr in Nürnberg 1980–2024 |
+| [fh_chart_ozonparadoxon.ipynb](notebooks/fh_chart_ozonparadoxon.ipynb) | Explorativer Prototyp des Stadt-Land-Vergleichs (Nürnberg vs. Tiefenbach), 30-Tage-Rolling-Mean |
+| [fh_chart_ozonschere.ipynb](notebooks/fh_chart_ozonschere.ipynb) | Scatter-Regression Tagestemperatur vs. O₃-Tagesmaxima (Sommermonate); Ozonschere-Visualisierung |
+| [fh_chart_schadstoffe_langzeitentwicklung.ipynb](notebooks/fh_chart_schadstoffe_langzeitentwicklung.ipynb) | Langzeitreihe aller Schadstoffe + Temperaturanomalie (Referenz 1980–1989); drei Visualisierungsvarianten |
+| [fh_chart_titrationseffekt_rushhour_3tage.ipynb](notebooks/fh_chart_titrationseffekt_rushhour_3tage.ipynb) | Titrationseffekt: Sonntag vs. Werktag (August 2018), stündlicher O₃/NO₂-Verlauf mit Rushhour-Markierungen |
+| [fh_ozon_korrelationsmatrix_titration.ipynb](notebooks/fh_ozon_korrelationsmatrix_titration.ipynb) | Korrelationsmatrix (Temperatur, Sonnenschein, O₃, NO₂, synthetisches NO) + O₃/NO-Scatter |
 
 ---
 
@@ -214,75 +249,66 @@ Abschlussprojekt_Ozon/
 
 ```text
 app.py
-├── intern: styling          (apply_global_style, COLORS)
-├── intern: charts_ozon      (alle Chart-Funktionen, berechne_langzeit_veraenderung)
-├── intern: news             (Feed, FEEDS, lade_feed, feeds_nach_sprache, Sprache)
-├── extern: streamlit        (UI, Caching, Tabs, Metriken, Fragments)
-├── extern: pandas           (DataFrame-Laden aus Parquet)
-├── extern: pathlib          (Pfadkonstruktion für data/)
-└── extern: time             (sleep im Sidebar-Spinner)
+├── intern: src.utils.styling        (apply_global_style)
+├── intern: src.visualization.charts_ozon  (alle Chart-Funktionen, berechne_langzeit_veraenderung,
+│                                          ols_modellvergleich, rf_feature_importance_und_vergleich)
+├── intern: src.utils.paths          (PARQUET_HAUPTDATEN, PARQUET_TIEFENBACH_*, DATA_PROCESSED)
+├── intern: news                     (Feed, FEEDS, lade_feed, feeds_nach_sprache, Sprache)
+├── extern: streamlit                (UI, Caching, Tabs, Metriken, Fragments)
+├── extern: pandas                   (DataFrame-Laden aus Parquet)
+├── extern: sklearn                  (RandomForestRegressor, LinearRegression, permutation_importance,
+│                                    r2_score, mean_absolute_error, mean_squared_error, StandardScaler)
+└── extern: pathlib                  (Pfadkonstruktion für Technische-Insights-Datei)
 
-charts_ozon.py
-├── intern: styling          (COLORS, PALETTE – für konsistente Farben)
-├── extern: matplotlib       (Figure-Erstellung, Axes, rcParams)
-├── extern: matplotlib.dates (Achsenformatierung für Zeitreihen)
-├── extern: matplotlib.patches (mpatches.Patch für Legenden-Proxy-Handles)
-└── extern: pandas           (DataFrame-Operationen, Groupby, Merge, Rolling)
+src/visualization/charts_ozon.py
+├── intern: src.utils.styling        (COLORS, PALETTE – für konsistente Farben)
+├── extern: matplotlib               (Figure-Erstellung, Axes, rcParams)
+├── extern: matplotlib.dates         (Achsenformatierung für Zeitreihen)
+├── extern: matplotlib.patches       (mpatches.Patch für Legenden-Proxy-Handles)
+├── extern: pandas                   (DataFrame-Operationen, Groupby, Merge, Rolling)
+├── extern: statsmodels              (OLS-Regression via statsmodels.api in ols_modellvergleich)
+└── extern: sklearn                  (StandardScaler in ols_modellvergleich)
 
-styling.py
-├── extern: matplotlib       (plt.rcParams.update)
-└── extern: cycler           (cycler() für Farbzyklus)
+src/utils/styling.py
+├── extern: matplotlib               (plt.rcParams.update)
+└── extern: cycler                   (cycler() für Farbzyklus)
+
+src/utils/paths.py
+└── stdlib: pathlib
 
 news.py
-├── extern: feedparser       (RSS-Feed-Parsing)
-├── extern: requests         (HTTP-Requests mit Browser-Headers)
-├── extern: streamlit        (st.cache_data, st.warning)
+├── extern: feedparser               (RSS-Feed-Parsing)
+├── extern: requests                 (HTTP-Requests mit Browser-Headers)
+├── extern: streamlit                (st.cache_data, st.warning)
 └── stdlib: dataclasses, datetime, typing
 
-convert_to_parquet.py
-├── extern: pandas           (CSV lesen, Parquet schreiben mit pyarrow/snappy)
+src/etl/convert_to_parquet.py
+├── intern: src.utils.paths          (CSV_HAUPTDATEN, PARQUET_HAUPTDATEN)
+├── extern: pandas                   (CSV lesen, Parquet schreiben mit pyarrow/snappy)
 └── stdlib: sys, pathlib
 
-scripts/test_feeds.py
-├── extern: requests         (HTTP Health-Check)
-└── extern: feedparser       (Entry-Count-Prüfung)
+src/test_feeds.py
+├── extern: requests                 (HTTP Health-Check)
+└── extern: feedparser               (Entry-Count-Prüfung)
 
-scripts/test_urls.py
+src/test_urls.py
 ├── extern: requests
 └── extern: feedparser
 
-Notebooks (scripts/*.ipynb)
+Notebooks (notebooks/*.ipynb)
 ├── extern: pandas, matplotlib, seaborn, numpy
 ├── extern: requests, requests_cache, retry_requests  (nur API-Notebook)
-└── Daten: data/data.csv, data/*.parquet (relative Pfade aus scripts/)
+└── Daten: data/raw/data.csv, data/processed/*.parquet (relative Pfade aus notebooks/)
 ```
 
 ---
 
 ## 5. Offene TODOs / FIXMEs
 
-### Explizite Platzhalter im Code
-
-| Datei | Zeile | Inhalt |
-|---|---|---|
-| [app.py](app.py#L407) | 407 | `st.info("🚧 Geplant: Korrelationsmatrix Wetter ↔ O₃ über die Jahre.")` |
-| [app.py](app.py#L413) | 413 | `st.info("🚧 Geplant: OLS-Regression mit Wettergrößen als Prädiktoren.")` |
-| [app.py](app.py#L419) | 419 | `st.info("🚧 Geplant: RandomForestRegressor inkl. Feature Importance.")` |
-| [app.py](app.py#L424) | 424 | `st.info("🚧 Geplant: RandomForestRegressor inkl. Feature Importance.")` – identischer Text wie Zeile 419, vermutlich Duplikat |
-
-### Leere Tab-Funktionen (nur Platzhalter-Text, keine Implementierung)
-
-| Datei | Zeile | Funktion | Status |
-|---|---|---|---|
-| [app.py](app.py#L404) | 404–408 | `showTab5()` – Korrelationsanalyse | Nur `st.header` + `st.info`-Platzhalter |
-| [app.py](app.py#L410) | 410–414 | `showTab6()` – Multiple Regression | Nur `st.header` + `st.info`-Platzhalter |
-| [app.py](app.py#L416) | 416–420 | `showTab7()` – Random Forest | Nur `st.header` + `st.info`-Platzhalter |
-| [app.py](app.py#L421) | 421–425 | `showTab8()` – Vorhersage | Nur `st.header` + `st.info`-Platzhalter |
-
 ### Sonstige Hinweise
 
 | Datei | Befund |
 |---|---|
-| [scripts/convert_to_parquet.py](scripts/convert_to_parquet.py) | Duplikat von [convert_to_parquet.py](convert_to_parquet.py) im Root – ggf. Synchronisierung nötig |
-| [charts_ozon.py](charts_ozon.py#L88) | `tagesgang_nach_saison` wird in keinem Tab aufgerufen (Beispiel-/Prototyp-Funktion) |
-| [scripts/fh_ozon_korrelationsmatrix_titration.ipynb](scripts/fh_ozon_korrelationsmatrix_titration.ipynb) | NO-Werte werden synthetisch simuliert (`no2 * 0.8 - o3 * 0.2 + Rauschen`), da keine echten NO-Messdaten vorliegen |
+| [src/visualization/charts_ozon.py](src/visualization/charts_ozon.py) | `tagesgang_nach_saison` wird in keinem Tab aufgerufen (Beispiel-/Prototyp-Funktion) |
+| [notebooks/fh_ozon_korrelationsmatrix_titration.ipynb](notebooks/fh_ozon_korrelationsmatrix_titration.ipynb) | NO-Werte werden synthetisch simuliert (`no2 * 0.8 - o3 * 0.2 + Rauschen`), da keine echten NO-Messdaten vorliegen |
+| [src/processing/](src/processing/) | Verzeichnis angelegt, aber noch keine Implementierung – reserviert für künftige Datenverarbeitungsschritte |

@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
-# Schadstoff/Wetter-Korrelation am Beispiel der Stadt Nürnberg
+# Das Ozon-Paradoxon: Wenn Titration die Stadtluft entlastet
+# Eine Langzeitanalyse photochemischer Ozonbildung im Großraum Nürnberg (Stadt-Land-Messstellenvergleich)
 # Solo-Projekt – Schwerpunkt: Ozon (O₃)
 
 from pathlib import Path
-
 import pandas as pd
 import streamlit as st
-
 from src.utils import styling
 import src.visualization.charts_ozon as co
 from src.utils.paths import (
@@ -17,6 +16,12 @@ from src.utils.paths import (
 )
 
 import news
+import os
+from newsapi import NewsApiClient
+from dotenv import load_dotenv
+
+# .env laden
+load_dotenv()
 
 # ============================================================
 # 00 GLOBALES STYLING (einmalig fuer alle matplotlib-Charts)
@@ -867,74 +872,45 @@ def showTab7() -> None:
 @st.fragment
 def showTab8():
     """
-    Tab 8 – News-API: RSS-Feeds zu Klima und Luftqualität.
-
-    Lädt aktuelle Pressemeldungen von verifizierten RSS-Feeds (tagesschau,
-    Deutsche Welle, Carbon Brief, The Guardian) via ``news.lade_feed()``.
-    Sprache (DE/EN) und Quellen sind per Radio-Button und Multiselect filterbar.
-    Feeds werden stündlich via ``@st.cache_data(ttl=3600)`` aktualisiert.
+    Tab 8 – News-API: Nachrichten zu Klima und Extremwetter.
+    Lädt 10 aktuelle Meldungen via NewsAPI.
     """
-    st.header("Aktuelles zu Klima & EU-Klimapolitik")
-    st.write(
-        "Aktuelle Meldungen aus offiziellen Quellen zu Luftqualität, Klimawandel "
-        "und EU-Klimazielen. Die Inhalte werden live per RSS-Feed geladen und "
-        "stündlich aktualisiert."
-    )
-
-    # Sprachauswahl
-    sprache_anzeige = st.radio(
-        "Sprache:",
-        options=["Deutsch", "Englisch"],
-        horizontal=True,
-        key="news_sprache",
-    )
-    sprache_code: news.Sprache = "de" if sprache_anzeige == "Deutsch" else "en"
-
-    verfuegbare_feeds = news.feeds_nach_sprache(sprache_code)
-
-    # Quellenauswahl
-    quellen_namen = [f.name for f in verfuegbare_feeds]
-    gewaehlte_quellen = st.multiselect(
-        "Quellen auswählen:",
-        options=quellen_namen,
-        default=quellen_namen,  # alle vorausgewählt
-        key="news_quellen",
-    )
-
-    if not gewaehlte_quellen:
-        st.warning("Bitte mindestens eine Quelle auswählen.")
+    st.header("Aktuelles zu Klima & Extremwetter")
+    
+    # API Client initialisieren
+    api_key = os.getenv("NEWSAPI_KEY")
+    if not api_key:
+        st.error("API-Key nicht gefunden. Bitte .env Datei prüfen.")
         return
 
-    st.markdown("---")
+    newsapi = NewsApiClient(api_key=api_key)
 
-    # Pro Quelle ein Abschnitt
-    for feed in verfuegbare_feeds:
-        if feed.name not in gewaehlte_quellen:
-            continue
+    @st.cache_data(ttl=3600)
+    def fetch_climate_news():
+        # Suche nach Klima-relevanten Begriffen
+        return newsapi.get_everything(
+            q='Klimawandel OR Extremwetter OR Luftqualität',
+            language='de',
+            sort_by='publishedAt',
+            page_size=10
+        )
 
-        st.markdown(f"### {feed.name}")
-        st.caption(feed.quelle)
+    try:
+        data = fetch_climate_news()
+        articles = data.get('articles', [])
 
-        try:
-            eintraege = news.lade_feed(feed.url, max_eintraege=5)
-        except Exception as e:
-            st.error(f"Feed konnte nicht geladen werden: {e}")
-            continue
-
-        if not eintraege:
+        if not articles:
             st.info("Keine aktuellen Meldungen gefunden.")
-            continue
-
-        for eintrag in eintraege:
-            datum_str = (
-                eintrag["datum"].strftime("%d.%m.%Y")
-                if eintrag["datum"] else "Datum unbekannt"
-            )
-            with st.expander(f"📰 {eintrag['titel']}  ·  _{datum_str}_"):
-                if eintrag["zusammenfassung"]:
-                    # HTML aus Feed-Summaries wird per unsafe_allow_html=True durchgereicht
-                    st.markdown(eintrag["zusammenfassung"], unsafe_allow_html=True)
-                st.markdown(f"[🔗 Vollständigen Artikel lesen]({eintrag['link']})")
+        else:
+            for article in articles:
+                with st.expander(f"{article['title']} ({article['source']['name']})"):
+                    st.write(article.get('description', 'Keine Beschreibung verfügbar.'))
+                    st.markdown(f"[Zum Artikel]({article['url']})")
+                    if article.get('publishedAt'):
+                        st.caption(f"Veröffentlicht am: {article['publishedAt'][:10]}")
+                        
+    except Exception as e:
+        st.error(f"Fehler beim Laden der Nachrichten: {e}")
 
         st.markdown("---")
 
@@ -1010,10 +986,10 @@ st.markdown(
                 border-radius: 0.5rem; border-left: 4px solid rgba(3, 149, 176, 0.9);
                 margin-top: 32px;">
         <b style="font-size: 22px; color: #FAFAFA;">
-            Thema: Ozonbildung unter dem Einfluss von Klima und Verkehr
+            Thema: Das Ozon-Paradoxon: Wenn Titration die Stadtluft entlastet
         </b><br>
         <span style="font-size: 16px; color: #FAFAFA;">
-            Eine Langzeitanalyse für den Großraum Nürnberg mit Fokus auf das Ozon-Paradoxon (Stadt vs. Land, Messstellenvergleich)
+            Eine Langzeitanalyse photochemischer Ozonbildung im Großraum Nürnberg (Stadt-Land-Messstellenvergleich) 
         </span><br>
         <span style="font-size: 13px; color: #FAFAFA;">
             Autor: Frank Hasdorf
